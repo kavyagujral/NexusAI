@@ -21,6 +21,7 @@ import {
   Mic,
   Layers,
   Zap,
+  Database,
 } from 'lucide-react';
 
 
@@ -128,82 +129,67 @@ export function App() {
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative overflow-hidden rounded-3xl p-8 sm:p-12"
-          style={{
-            background: 'linear-gradient(135deg, rgba(6,9,14,0.75) 0%, rgba(10,14,26,0.80) 100%)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            boxShadow: '0 8px 60px rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(1px)',
-          }}
-        >
-          {/* Background orbs */}
-          <div className="orb orb-1" />
-          <div className="orb orb-2" />
-          <div className="orb orb-3" />
-
-          {/* Grid pattern overlay */}
-          <div className="absolute inset-0 opacity-[0.02]"
-            style={{
-              backgroundImage: `linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px),
-                                linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px)`,
-              backgroundSize: '40px 40px',
+        <section className="relative text-center py-16 sm:py-24 px-4 max-w-4xl mx-auto flex flex-col items-center">
+          {/* Pill Badge */}
+          <div
+            onClick={() => {
+              document.getElementById('architecture-card')?.scrollIntoView({ behavior: 'smooth' });
             }}
-          />
+            className="inline-flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-xs text-neutral-300 backdrop-blur-md mb-4 hover:bg-white/[0.1] transition-all cursor-pointer"
+          >
+            <span className="px-2 py-0.5 rounded-full bg-white text-black font-extrabold text-[10px] tracking-wider uppercase">
+              UPDATE
+            </span>
+            <span className="text-neutral-300 font-medium flex items-center gap-1.5">
+              Next-Gen Architecture <span className="text-neutral-500 font-semibold">&gt;</span>
+            </span>
+          </div>
 
-          <div className="relative z-10 max-w-3xl space-y-6">
-            {/* Tag */}
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold"
-              style={{
-                background: 'rgba(59, 103, 246, 0.12)',
-                border: '1px solid rgba(59, 103, 246, 0.25)',
-                color: '#93b2fd',
-              }}
+          {/* System status pills shifted under Next-Gen Architecture */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-8">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-emerald-400 border border-emerald-500/30 bg-emerald-500/10 backdrop-blur-md">
+              <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+              <span>NumPy Attention</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-amber-400 border border-amber-500/30 bg-amber-500/10 backdrop-blur-md">
+              <Database className="h-3.5 w-3.5 text-amber-400" />
+              <span>ChromaDB</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-nexus-300 border border-nexus-500/30 bg-nexus-500/10 backdrop-blur-md">
+              <Zap className="h-3.5 w-3.5 text-nexus-300" />
+              <span>{videos.length > 0 ? `${videos.length} Indexed` : '1 Indexed'}</span>
+            </div>
+          </div>
+
+          {/* Headline */}
+          <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tight leading-[1.04] mb-6">
+            <span className="text-white">Stop searching.</span>
+            <br />
+            <span className="text-neutral-500 font-bold">Start knowing.</span>
+          </h1>
+
+          {/* Subtitle */}
+          <p className="text-sm sm:text-base md:text-lg text-neutral-400 max-w-xl mx-auto leading-relaxed mb-8">
+            Ask any question about your lecture recordings and get AI-powered explanations grounded to the exact second.
+          </p>
+
+          {/* CTA Buttons */}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => setIsUploadOpen(true)}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-semibold text-sm hover:bg-neutral-200 active:scale-95 transition-all shadow-xl shadow-white/5 cursor-pointer"
             >
-              <Sparkles className="h-3 w-3" />
-              Spatiotemporal Multimodal AI Engine
-            </div>
-
-            {/* Headline */}
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.1]">
-              Nexus connects{' '}
-              <span className="gradient-text-nexus">what was said</span>,{' '}
-              <span style={{
-                background: 'linear-gradient(135deg, #818cf8, #67e8f9)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-              }}>what was shown</span>,
-              <br />
-              and{' '}
-              <span style={{
-                background: 'linear-gradient(135deg, #67e8f9, #34d399)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-              }}>when it happened</span>.
-            </h1>
-
-            <p className="text-sm sm:text-base text-slate-400 leading-relaxed max-w-2xl">
-              Upload educational lecture recordings or Zoom screen shares. Nexus samples frames,
-              runs ResNet-50 CNN vision classification, recurrent GRU temporal audio modeling,
-              and NumPy cross-modal attention to index every moment for instant Q&A.
-            </p>
-
-            {/* Feature pills */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {[
-                { icon: Brain, label: 'NumPy Cross-Modal Attention', color: '#93b2fd', bg: 'rgba(59,103,246,0.1)', border: 'rgba(59,103,246,0.2)' },
-                { icon: Eye, label: 'ResNet-50 Vision (CLO04)', color: '#67e8f9', bg: 'rgba(6,182,212,0.08)', border: 'rgba(6,182,212,0.18)' },
-                { icon: Mic, label: 'Whisper + GRU Audio (CLO05)', color: '#a78bfa', bg: 'rgba(139,92,246,0.08)', border: 'rgba(139,92,246,0.18)' },
-                { icon: Layers, label: 'ChromaDB 512-dim', color: '#fbbf24', bg: 'rgba(251,191,36,0.07)', border: 'rgba(251,191,36,0.15)' },
-              ].map(({ icon: Icon, label, color, bg, border }) => (
-                <div key={label}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium"
-                  style={{ background: bg, border: `1px solid ${border}`, color }}
-                >
-                  <Icon className="h-3 w-3" />
-                  {label}
-                </div>
-              ))}
-            </div>
+              <span>Upload Video</span>
+              <span className="text-base font-bold">&rarr;</span>
+            </button>
+            <button
+              onClick={() => {
+                document.getElementById('query-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="inline-flex items-center px-6 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] text-white font-medium text-sm transition-all cursor-pointer"
+            >
+              Ask
+            </button>
           </div>
         </section>
 
@@ -215,7 +201,7 @@ export function App() {
         )}
 
         {/* ── Query bar ─────────────────────────────────────────── */}
-        <section className="space-y-3">
+        <section id="query-section" className="space-y-3 pt-6">
           <div className="flex items-center gap-2">
             <Search className="h-4 w-4 text-nexus-400" />
             <h2 className="text-base font-bold text-white">Query Video Grounding</h2>
@@ -416,7 +402,7 @@ export function App() {
             )}
 
             {/* Architecture card */}
-            <div className="rounded-2xl p-5 space-y-4"
+            <div id="architecture-card" className="rounded-2xl p-5 space-y-4"
               style={{
                 background: 'rgba(10, 14, 24, 0.8)',
                 border: '1px solid rgba(255,255,255,0.06)',
