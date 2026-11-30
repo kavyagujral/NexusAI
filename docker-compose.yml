@@ -5,15 +5,17 @@ services:
   # 1. PostgreSQL (Relational Metadata: Videos, Jobs, Pipeline Tracking)
   # ----------------------------------------------------------------------------
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: nexus_postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nexus_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_secure_password}
       POSTGRES_DB: ${POSTGRES_DB:-nexus_db}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+    # Port not exposed to host — backend connects via internal Docker network.
+    # Uncomment below only if you need direct host access to Postgres:
+    # ports:
+    #   - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -50,10 +52,12 @@ services:
       - FRAMES_DIR=./data/frames
       - AUDIO_DIR=./data/audio
       - DEVICE=cpu
-      - WHISPER_MODEL=base
+      - WHISPER_MODEL=small
       - VISION_MODEL_BACKBONE=resnet50
       - TEXT_EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2
       - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173,http://localhost:80
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-120b}
     ports:
       - "8000:8000"
     volumes:

@@ -31,7 +31,13 @@ async def lifespan(app: FastAPI):
     db_ok = await init_db()
     if not db_ok:
         logger.warning("Running with in-memory fallback store until PostgreSQL service is started.")
-    
+
+    # Pre-warm embedding and CrossEncoder models in background so first query is fast
+    import asyncio
+    from backend.rag.embeddings import get_embedding_model, get_cross_encoder
+    asyncio.create_task(asyncio.to_thread(get_embedding_model))
+    asyncio.create_task(asyncio.to_thread(get_cross_encoder))
+
     yield
     
     logger.info(f"Shutting down {settings.APP_NAME}")

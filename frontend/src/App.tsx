@@ -5,13 +5,13 @@ import { ProcessingStatusCard } from './components/ProcessingStatusCard';
 import { RAGQueryBar } from './components/RAGQueryBar';
 import { RetrievalResultCard } from './components/RetrievalResultCard';
 import { VideoPlayerWithTimestamp } from './components/VideoPlayerWithTimestamp';
+import AetherRibbonMesh from '@/components/ui/aether-ribbon-mesh';
 import type { VideoMetadata, ProcessingJobStatus, RetrievalResult } from './types';
 import { fetchVideos, fetchJobStatus, querySpatiotemporalRAG } from './services/api';
 import {
   Sparkles,
   Cpu,
   Search,
-  CheckCircle2,
   Video,
   BookOpen,
   FileQuestion,
@@ -116,19 +116,24 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-surface-950 text-slate-100 flex flex-col">
+
+      {/* ── Full-page Aether Ribbon Mesh (fixed behind everything) ── */}
+      <AetherRibbonMesh asBackground className="fixed inset-0 w-full h-full z-0 opacity-80" />
+
       <Navbar
         onOpenUpload={() => setIsUploadOpen(true)}
         activeVideoCount={videos.length}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
         {/* ── Hero ─────────────────────────────────────────────── */}
         <section className="relative overflow-hidden rounded-3xl p-8 sm:p-12"
           style={{
-            background: 'linear-gradient(135deg, rgba(10,14,26,0.97) 0%, rgba(14,20,40,0.97) 100%)',
-            border: '1px solid rgba(255,255,255,0.06)',
-            boxShadow: '0 8px 60px rgba(0,0,0,0.4)',
+            background: 'linear-gradient(135deg, rgba(6,9,14,0.75) 0%, rgba(10,14,26,0.80) 100%)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            boxShadow: '0 8px 60px rgba(0,0,0,0.5)',
+            backdropFilter: 'blur(1px)',
           }}
         >
           {/* Background orbs */}

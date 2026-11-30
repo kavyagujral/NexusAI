@@ -12,6 +12,7 @@ from backend.config import settings
 from backend.utils.logger import logger
 
 _MODEL_INSTANCE = None
+_CROSS_ENCODER_INSTANCE = None
 
 
 def get_embedding_model():
@@ -27,6 +28,21 @@ def get_embedding_model():
             logger.warning(f"Could not load SentenceTransformer ({e}). Using deterministic hashing fallback embedder.")
             _MODEL_INSTANCE = "FALLBACK"
     return _MODEL_INSTANCE
+
+
+def get_cross_encoder():
+    """Lazy loader for CrossEncoder reranker to verify true question-passage relevance."""
+    global _CROSS_ENCODER_INSTANCE
+    if _CROSS_ENCODER_INSTANCE is None:
+        try:
+            from sentence_transformers import CrossEncoder
+            device = settings.get_torch_device()
+            logger.info(f"Loading CrossEncoder 'cross-encoder/ms-marco-MiniLM-L-6-v2' on device='{device}'")
+            _CROSS_ENCODER_INSTANCE = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2", device=device)
+        except Exception as e:
+            logger.warning(f"Could not load CrossEncoder ({e}). Falling back to bi-encoder scoring.")
+            _CROSS_ENCODER_INSTANCE = "FALLBACK"
+    return _CROSS_ENCODER_INSTANCE
 
 
 class QueryEmbedder:

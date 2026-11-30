@@ -57,14 +57,18 @@ class Settings(BaseSettings):
 
     # Machine Learning Models & Device Configuration
     DEVICE: str = "auto"  # 'auto', 'cuda', 'mps', or 'cpu'
-    WHISPER_MODEL: str = "base"  # 'tiny', 'base', 'small', 'medium', etc.
+    WHISPER_MODEL: str = "small"  # 'tiny', 'base', 'small', 'medium', etc.
     VISION_MODEL_BACKBONE: str = "resnet50"
     TEXT_EMBED_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     GRU_HIDDEN_DIM: int = 256
     GRU_BIDIRECTIONAL: bool = True
     EMBEDDING_DIM: int = 512
     ATTENTION_HEADS: int = 1  # Primary single-head formulation from report
-    MIN_RETRIEVAL_SIMILARITY: float = 0.12  # Strict relevance gate separating grounded moments from unlinked queries
+    MIN_RETRIEVAL_SIMILARITY: float = 0.28  # Relevance gate separating grounded moments from unlinked queries
+
+    # LLM Explanation Synthesis (Groq LPU Inference)
+    GROQ_API_KEY: str = ""  # Optional: enables LLM-powered explanations via Groq
+    GROQ_MODEL: str = "openai/gpt-oss-120b"  # Fast and accurate on Groq LPU
 
 
 

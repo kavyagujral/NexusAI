@@ -132,12 +132,17 @@ class AudioProcessor:
 
         if whisper_model != "FALLBACK" and whisper_model is not None and audio_path.exists() and audio_path.stat().st_size > 1000:
             try:
-                # Transcribe with Whisper
+                # Transcribe with Whisper using an educational lecture prompt for better technical accuracy
                 result = whisper_model.transcribe(
                     str(audio_path),
                     fp16=False,
                     language="en",
-                    verbose=False
+                    initial_prompt=(
+                        "Educational computer science and engineering lecture explaining concepts, "
+                        "algorithms, merge sort, quick sort, time complexity, code, and diagrams."
+                    ),
+                    condition_on_previous_text=True,
+                    verbose=False,
                 )
 
                 whisper_segments = result.get("segments", [])
