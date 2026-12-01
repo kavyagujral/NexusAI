@@ -17,8 +17,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List
 import uuid
-import cv2
-import numpy as np
 from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, status
 from pydantic import BaseModel, Field
 
@@ -26,13 +24,6 @@ from backend.config import settings
 from backend.utils.logger import logger
 from backend.utils.file_utils import save_uploaded_file
 from backend.api.processing import job_registry, video_registry
-from backend.vision.frame_processor import FrameProcessor
-from backend.vision.visual_encoder import VisualEncoder
-from backend.audio.audio_processor import AudioProcessor
-from backend.models.gru_encoder import TemporalGRUEncoder
-from backend.models.temporal_alignment import SpatiotemporalAligner2s
-from backend.models.multimodal_attention import SpatiotemporalAligner, SpatiotemporalChunk
-from backend.rag.vector_store import vector_store
 
 router = APIRouter()
 
@@ -64,6 +55,16 @@ async def run_pipeline_task(video_id: str, job_id: str, video_path: Path):
     """
     job = job_registry[job_id]
     try:
+        # Defer heavy ML imports so Uvicorn binds $PORT immediately at startup
+        import numpy as np
+        from backend.vision.frame_processor import FrameProcessor
+        from backend.vision.visual_encoder import VisualEncoder
+        from backend.audio.audio_processor import AudioProcessor
+        from backend.models.gru_encoder import TemporalGRUEncoder
+        from backend.models.temporal_alignment import SpatiotemporalAligner2s
+        from backend.models.multimodal_attention import SpatiotemporalAligner, SpatiotemporalChunk
+        from backend.rag.vector_store import vector_store
+
         # --- Stage 1: Audio Extraction (FFmpeg) ---
         job["status"] = "EXTRACTING_AUDIO"
         job["current_stage"] = "Extracting 16kHz mono audio stream via FFmpeg"
@@ -222,6 +223,7 @@ async def upload_video(
     # Inspect video metadata with OpenCV
     duration_sec = 0.0
     try:
+        import cv2
         cap = cv2.VideoCapture(str(dest_path))
         if cap.isOpened():
             fps = cap.get(cv2.CAP_PROP_FPS)

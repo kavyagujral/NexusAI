@@ -6,6 +6,7 @@ NumPy cross-modal attention alignment, and pgvector semantic retrieval.
 """
 
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,10 +34,13 @@ async def lifespan(app: FastAPI):
         logger.warning("Running with in-memory fallback store until PostgreSQL service is started.")
 
     # Pre-warm embedding and CrossEncoder models in background so first query is fast
-    import asyncio
-    from backend.rag.embeddings import get_embedding_model, get_cross_encoder
-    asyncio.create_task(asyncio.to_thread(get_embedding_model))
-    asyncio.create_task(asyncio.to_thread(get_cross_encoder))
+    # Skip eager pre-warming on Render unless explicitly enabled to keep boot RAM low.
+    should_prewarm = os.environ.get("PREWARM_MODELS", "").lower() == "true" or not os.environ.get("RENDER")
+    if should_prewarm:
+        import asyncio
+        from backend.rag.embeddings import get_embedding_model, get_cross_encoder
+        asyncio.create_task(asyncio.to_thread(get_embedding_model))
+        asyncio.create_task(asyncio.to_thread(get_cross_encoder))
 
     yield
     

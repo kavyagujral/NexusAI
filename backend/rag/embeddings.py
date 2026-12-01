@@ -106,5 +106,29 @@ class QueryEmbedder:
         return raw_vec.tolist()
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
-        """Embeds a batch of texts."""
+        """Embeds a batch of texts in one vectorized forward pass when possible."""
+        if not texts:
+            return []
+        model = get_embedding_model()
+        if model != "FALLBACK" and model is not None:
+            try:
+                raw_embeds = model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
+                if raw_embeds.ndim == 2 and raw_embeds.shape[1] != self.target_dim:
+                    if raw_embeds.shape[1] == 384 and self.target_dim == 512:
+                        import warnings
+                        with warnings.catch_warnings():
+                            warnings.filterwarnings("ignore", category=RuntimeWarning)
+                            projected = (raw_embeds.astype(np.float64) @ self.projection_matrix).astype(np.float32)
+                    else:
+                        pad_w = max(0, self.target_dim - raw_embeds.shape[1])
+                        projected = np.pad(raw_embeds, ((0, 0), (0, pad_w)))[:, :self.target_dim]
+                else:
+                    projected = raw_embeds
+
+                norms = np.linalg.norm(projected, axis=1, keepdims=True)
+                safe_norms = np.where(norms > 1e-9, norms, 1.0)
+                normed = projected / safe_norms
+                return normed.tolist()
+            except Exception as e:
+                logger.warning(f"Batch embedding failed ({e}), falling back to per-item embedding.")
         return [self.embed_query(t) for t in texts]

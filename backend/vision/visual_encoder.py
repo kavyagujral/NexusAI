@@ -158,29 +158,7 @@ class VisualEncoder:
                     probs = torch.softmax(logits, dim=-1).squeeze(0).cpu().numpy()
                     raw_embed = embed_512.squeeze(0).cpu().numpy()
 
-                # L2 Normalize feature vector
-                norm = np.linalg.norm(raw_embed)
-                normed_embed = (raw_embed / norm).tolist() if norm > 1e-9 else raw_embed.tolist()
-
-                # Determine predicted class and confidence
-                pred_idx = int(np.argmax(probs))
-                pred_label = self.categories[pred_idx]
-                confidence = float(probs[pred_idx])
-
-                conf_dict = {
-                    cat: round(float(probs[i]), 4)
-                    for i, cat in enumerate(self.categories)
-                }
-
-                return FrameFeature(
-                    timestamp=round(timestamp, 2),
-                    frame_path=str(frame_path),
-                    visual_label=pred_label,
-                    visual_labels=[pred_label],
-                    confidence=round(confidence, 4),
-                    confidence_scores=conf_dict,
-                    embedding=normed_embed
-                )
+                return self._to_frame_feature(raw_embed, probs, frame_path, timestamp)
             except Exception as e:
                 logger.error(f"CNN inference failed for {frame_path} ({e})")
 
@@ -203,9 +181,82 @@ class VisualEncoder:
             embedding=normed_embed
         )
 
-    def batch_extract(self, frame_paths: List[str], timestamps: List[float]) -> List[FrameFeature]:
-        """Batch visual feature extraction."""
-        return [
-            self.extract_features(fp, ts)
-            for fp, ts in zip(frame_paths, timestamps)
-        ]
+    def batch_extract(self, frame_paths: List[str], timestamps: List[float], batch_size: int = 16) -> List[FrameFeature]:
+        """Batched CNN visual feature extraction for fast CPU/GPU throughput."""
+        if not frame_paths:
+            return []
+
+        model_tuple = get_vision_model()
+        if model_tuple[0] == "FALLBACK":
+            return [
+                self.extract_features(fp, ts)
+                for fp, ts in zip(frame_paths, timestamps)
+            ]
+
+        model, device = model_tuple
+        results: List[Optional[FrameFeature]] = [None] * len(frame_paths)
+
+        for start in range(0, len(frame_paths), batch_size):
+            batch_indices: List[int] = []
+            batch_tensors = []
+
+            for offset, (fp, ts) in enumerate(zip(frame_paths[start:start + batch_size], timestamps[start:start + batch_size])):
+                idx = start + offset
+                path_obj = Path(fp)
+                if not path_obj.exists():
+                    results[idx] = self.extract_features(fp, ts)
+                    continue
+                try:
+                    with Image.open(path_obj) as img:
+                        batch_tensors.append(self.transform(img.convert("RGB")))
+                        batch_indices.append(idx)
+                except Exception as e:
+                    logger.error(f"Failed loading frame {fp} ({e})")
+                    results[idx] = self.extract_features(fp, ts)
+
+            if not batch_tensors:
+                continue
+
+            try:
+                stacked = torch.stack(batch_tensors).to(device)
+                with torch.no_grad():
+                    embeds_512, logits = model(stacked)
+                    probs_batch = torch.softmax(logits, dim=-1).cpu().numpy()
+                    embeds_batch = embeds_512.cpu().numpy()
+
+                for local_i, idx in enumerate(batch_indices):
+                    results[idx] = self._to_frame_feature(
+                        embeds_batch[local_i],
+                        probs_batch[local_i],
+                        frame_paths[idx],
+                        timestamps[idx],
+                    )
+            except Exception as e:
+                logger.warning(f"Batched CNN inference failed ({e}), falling back per frame.")
+                for idx in batch_indices:
+                    results[idx] = self.extract_features(frame_paths[idx], timestamps[idx])
+
+        return [r for r in results if r is not None]
+
+    def _to_frame_feature(
+        self,
+        raw_embed: np.ndarray,
+        probs: np.ndarray,
+        frame_path: str,
+        timestamp: float,
+    ) -> FrameFeature:
+        """Normalize a 512-dim ResNet embedding and assemble a FrameFeature."""
+        norm = np.linalg.norm(raw_embed)
+        normed_embed = (raw_embed / norm).tolist() if norm > 1e-9 else raw_embed.tolist()
+        pred_idx = int(np.argmax(probs))
+        pred_label = self.categories[pred_idx]
+        conf_dict = {cat: round(float(probs[i]), 4) for i, cat in enumerate(self.categories)}
+        return FrameFeature(
+            timestamp=round(timestamp, 2),
+            frame_path=str(frame_path),
+            visual_label=pred_label,
+            visual_labels=[pred_label],
+            confidence=round(float(probs[pred_idx]), 4),
+            confidence_scores=conf_dict,
+            embedding=normed_embed,
+        )

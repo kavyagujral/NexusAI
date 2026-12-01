@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 import subprocess
 import shutil
+import tempfile
 import threading
+import httpx
 import numpy as np
 from pydantic import BaseModel, Field
 from backend.config import settings
@@ -125,14 +127,111 @@ class AudioProcessor:
 
         return out_audio_path
 
+    def _transcribe_with_groq(self, audio_path: Path) -> Optional[List[Dict[str, Any]]]:
+        """
+        Uses Groq's Whisper API (whisper-large-v3 /translations) to transcribe & translate
+        audio into clean English timestamped segments in ~1-3s instead of minutes on CPU.
+        Returns None if GROQ_API_KEY is unset or the API call fails.
+        """
+        api_key = settings.GROQ_API_KEY
+        if not api_key or not audio_path.exists() or audio_path.stat().st_size <= 1000:
+            return None
+
+        upload_path = audio_path
+        temp_mp3: Optional[Path] = None
+        max_direct_bytes = 20 * 1024 * 1024  # Keep safely under Groq's 25 MB upload limit
+
+        try:
+            if audio_path.stat().st_size > max_direct_bytes and self.ffmpeg_bin:
+                fd, tmp_name = tempfile.mkstemp(suffix=".mp3")
+                os.close(fd)
+                temp_mp3 = Path(tmp_name)
+                subprocess.run(
+                    [
+                        self.ffmpeg_bin, "-y", "-i", str(audio_path),
+                        "-ar", "16000", "-ac", "1", "-b:a", "32k", str(temp_mp3)
+                    ],
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                upload_path = temp_mp3
+
+            mime = "audio/mpeg" if upload_path.suffix == ".mp3" else "audio/wav"
+            with open(upload_path, "rb") as f:
+                files = {"file": (upload_path.name, f, mime)}
+                data = {
+                    "model": "whisper-large-v3",
+                    "response_format": "verbose_json",
+                    "prompt": (
+                        "Educational computer science and engineering lecture explaining concepts, "
+                        "algorithms, merge sort, quick sort, binary search, time complexity, code, and diagrams."
+                    ),
+                }
+                headers = {"Authorization": f"Bearer {api_key}"}
+                resp = httpx.post(
+                    "https://api.groq.com/openai/v1/audio/translations",
+                    files=files,
+                    data=data,
+                    headers=headers,
+                    timeout=90.0,
+                )
+                resp.raise_for_status()
+                raw_segments = resp.json().get("segments", [])
+                if raw_segments:
+                    logger.info(f"Groq Whisper API produced {len(raw_segments)} segments for [{audio_path.name}]")
+                    return raw_segments
+        except Exception as e:
+            logger.warning(f"Groq Whisper API failed ({e}), falling back to local Whisper")
+        finally:
+            if temp_mp3 and temp_mp3.exists():
+                try:
+                    temp_mp3.unlink()
+                except Exception:
+                    pass
+        return None
+
+    def _build_segments(self, raw_segments: List[Dict[str, Any]]) -> List[AudioTranscriptSegment]:
+        """Filters empty segments and generates batched embeddings."""
+        cleaned: List[tuple[float, float, str]] = []
+        for seg in raw_segments:
+            text = str(seg.get("text", "")).strip()
+            if not text:
+                continue
+            start_t = float(seg.get("start", 0.0))
+            end_t = float(seg.get("end", start_t + 2.0))
+            cleaned.append((round(start_t, 2), round(end_t, 2), text))
+
+        if not cleaned:
+            return []
+
+        embeddings = self.embedder.embed_batch([t for _, _, t in cleaned])
+        return [
+            AudioTranscriptSegment(
+                segment_index=idx,
+                start=start_t,
+                end=end_t,
+                text=text,
+                embedding=embed,
+            )
+            for idx, ((start_t, end_t, text), embed) in enumerate(zip(cleaned, embeddings))
+        ]
+
     def process_and_segment(self, audio_path: Path, video_id: str) -> List[AudioTranscriptSegment]:
         """
-        Transcribes audio using Whisper and returns timestamped segment representations.
+        Transcribes audio (via fast Groq Whisper API when available, otherwise local Whisper)
+        and returns timestamped segment representations.
         """
         logger.info(f"Executing Whisper transcription on [{audio_path}] for video [{video_id}]")
-        whisper_model = get_whisper_model()
 
-        segments: List[AudioTranscriptSegment] = []
+        # Fast-path: Groq cloud Whisper (~1-3s, zero local RAM, supports English & Hinglish -> English)
+        groq_segments = self._transcribe_with_groq(audio_path)
+        if groq_segments:
+            segments = self._build_segments(groq_segments)
+            if segments:
+                return segments
+
+        whisper_model = get_whisper_model()
 
         if whisper_model != "FALLBACK" and whisper_model is not None and audio_path.exists() and audio_path.stat().st_size > 1000:
             try:
@@ -154,28 +253,7 @@ class AudioProcessor:
 
                 whisper_segments = result.get("segments", [])
                 logger.info(f"Whisper produced {len(whisper_segments)} raw transcription segments")
-
-                for idx, seg in enumerate(whisper_segments):
-                    text = seg.get("text", "").strip()
-                    if not text:
-                        continue
-
-                    start_t = float(seg.get("start", 0.0))
-                    end_t = float(seg.get("end", start_t + 2.0))
-                    
-                    # Generate text embedding
-                    embed = self.embedder.embed_query(text)
-
-                    segments.append(
-                        AudioTranscriptSegment(
-                            segment_index=idx,
-                            start=round(start_t, 2),
-                            end=round(end_t, 2),
-                            text=text,
-                            embedding=embed
-                        )
-                    )
-
+                segments = self._build_segments(whisper_segments)
                 if segments:
                     return segments
             except Exception as e:
@@ -191,16 +269,7 @@ class AudioProcessor:
             (26.0, 32.0, "On the whiteboard we see the message broker queue handling asynchronous events.")
         ]
 
-        for idx, (start, end, text) in enumerate(fallback_speech):
-            embed = self.embedder.embed_query(text)
-            segments.append(
-                AudioTranscriptSegment(
-                    segment_index=idx,
-                    start=start,
-                    end=end,
-                    text=text,
-                    embedding=embed
-                )
-            )
-
-        return segments
+        return self._build_segments([
+            {"start": start, "end": end, "text": text}
+            for start, end, text in fallback_speech
+        ])
