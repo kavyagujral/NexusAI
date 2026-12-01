@@ -15,6 +15,7 @@ and classifying target educational visual categories:
 
 from typing import List, Dict, Any, Optional
 from pathlib import Path
+import threading
 import torch
 import torch.nn as nn
 from torchvision import models, transforms
@@ -35,6 +36,7 @@ REPORT_CATEGORIES = [
 ]
 
 _VISION_MODEL_INSTANCE = None
+_VISION_LOAD_LOCK = threading.Lock()
 
 
 class FrameFeature(BaseModel):
@@ -90,16 +92,18 @@ def get_vision_model():
     """Lazy loader for ResNet-50 visual model."""
     global _VISION_MODEL_INSTANCE
     if _VISION_MODEL_INSTANCE is None:
-        try:
-            device = settings.get_torch_device()
-            logger.info(f"Loading ResNet-50 Visual Encoder on device='{device}'")
-            model = CNNVisualBackbone(target_dim=settings.EMBEDDING_DIM)
-            model.eval()
-            model.to(device)
-            _VISION_MODEL_INSTANCE = (model, device)
-        except Exception as e:
-            logger.warning(f"Could not initialize ResNet-50 model ({e}). Using CPU/numpy fallback.")
-            _VISION_MODEL_INSTANCE = ("FALLBACK", "cpu")
+        with _VISION_LOAD_LOCK:
+            if _VISION_MODEL_INSTANCE is None:
+                try:
+                    device = settings.get_torch_device()
+                    logger.info(f"Loading ResNet-50 Visual Encoder on device='{device}'")
+                    model = CNNVisualBackbone(target_dim=settings.EMBEDDING_DIM)
+                    model.eval()
+                    model.to(device)
+                    _VISION_MODEL_INSTANCE = (model, device)
+                except Exception as e:
+                    logger.warning(f"Could not initialize ResNet-50 model ({e}). Using CPU/numpy fallback.")
+                    _VISION_MODEL_INSTANCE = ("FALLBACK", "cpu")
     return _VISION_MODEL_INSTANCE
 
 

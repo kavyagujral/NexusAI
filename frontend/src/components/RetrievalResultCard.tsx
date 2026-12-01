@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Clock, Eye, FileText, Waves } from 'lucide-react';
 import type { RetrievalResult } from '../types';
+import { API_BASE_URL } from '../services/api';
 
 interface RetrievalResultCardProps {
   result: RetrievalResult;
@@ -17,7 +18,6 @@ export const RetrievalResultCard: React.FC<RetrievalResultCardProps> = ({
   result,
   onJumpToTimestamp,
 }) => {
-  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
   const conf = confColor(result.similarity_score);
 
   let frameUrl = '';

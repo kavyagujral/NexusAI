@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: nexus-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /health
+    plan: standard # PyTorch + Whisper + ResNet-50 + SentenceTransformers require >= 2 GB RAM
+    # Optional persistent disk for uploaded videos, frames, audio, and ChromaDB across restarts:
+    # disk:
+    #   name: nexus-data
+    #   mountPath: /app/data
+    #   sizeGB: 10
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "False"
+      - key: DEVICE
+        value: cpu
+      - key: WHISPER_MODEL
+        value: small
+      - key: VISION_MODEL_BACKBONE
+        value: resnet50
+      - key: TEXT_EMBED_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: http://localhost:3000,http://localhost:5173
+      - key: ALLOWED_ORIGIN_REGEX
+        value: "https://.*\\.vercel\\.app"

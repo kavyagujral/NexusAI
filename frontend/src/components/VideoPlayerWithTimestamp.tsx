@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import type { VideoMetadata } from '../types';
+import { API_BASE_URL } from '../services/api';
 import { Film, Clock, ExternalLink } from 'lucide-react';
 
 interface VideoPlayerProps {
@@ -18,7 +19,6 @@ export const VideoPlayerWithTimestamp: React.FC<VideoPlayerProps> = ({
   seekToTimestamp,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
   const videoSrc = `${API_BASE_URL}/static/data/videos/${video.video_id}.mp4`;
   const [currentTime, setCurrentTime] = useState(0);
 

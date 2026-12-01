@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from typing import List
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+    ALLOWED_ORIGIN_REGEX: str = r"https://.*\.vercel\.app"
 
     @property
     def cors_origins(self) -> List[str]:
@@ -34,6 +35,17 @@ class Settings(BaseSettings):
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
     DATABASE_URL: str = "postgresql+asyncpg://nexus_admin:nexus_secure_password@localhost:5432/nexus_db"
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Convert standard Render/Heroku postgres:// URLs into asyncpg dialect URLs."""
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return value.replace("postgres://", "postgresql+asyncpg://", 1)
+            if value.startswith("postgresql://") and "+asyncpg" not in value:
+                return value.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return value
 
     # ChromaDB Vector Database (Multimodal Embeddings & Spatiotemporal Indexing)
     CHROMA_PERSIST_DIR: str = "./data/chromadb"

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 import subprocess
 import shutil
+import threading
 import numpy as np
 from pydantic import BaseModel, Field
 from backend.config import settings
@@ -46,24 +47,27 @@ def get_ffmpeg_binary() -> Optional[str]:
 _FFMPEG_BIN = get_ffmpeg_binary()
 
 _WHISPER_MODEL_INSTANCE = None
+_WHISPER_LOCK = threading.Lock()
 
 
 def get_whisper_model():
     """Lazy loader for OpenAI Whisper model with hardware device selection."""
     global _WHISPER_MODEL_INSTANCE
     if _WHISPER_MODEL_INSTANCE is None:
-        try:
-            # Re-check PATH in case it wasn't ready at module load
-            get_ffmpeg_binary()
-            import whisper
-            device = settings.get_torch_device()
-            # Whisper on Apple Silicon MPS has fallback issues with fp16
-            whisper_device = "cuda" if device == "cuda" else "cpu"
-            logger.info(f"Loading Whisper model '{settings.WHISPER_MODEL}' on device='{whisper_device}'")
-            _WHISPER_MODEL_INSTANCE = whisper.load_model(settings.WHISPER_MODEL, device=whisper_device)
-        except Exception as e:
-            logger.warning(f"Could not load OpenAI Whisper ({e}). Using mock/fallback transcription.")
-            _WHISPER_MODEL_INSTANCE = "FALLBACK"
+        with _WHISPER_LOCK:
+            if _WHISPER_MODEL_INSTANCE is None:
+                try:
+                    # Re-check PATH in case it wasn't ready at module load
+                    get_ffmpeg_binary()
+                    import whisper
+                    device = settings.get_torch_device()
+                    # Whisper on Apple Silicon MPS has fallback issues with fp16
+                    whisper_device = "cuda" if device == "cuda" else "cpu"
+                    logger.info(f"Loading Whisper model '{settings.WHISPER_MODEL}' on device='{whisper_device}'")
+                    _WHISPER_MODEL_INSTANCE = whisper.load_model(settings.WHISPER_MODEL, device=whisper_device)
+                except Exception as e:
+                    logger.warning(f"Could not load OpenAI Whisper ({e}). Using mock/fallback transcription.")
+                    _WHISPER_MODEL_INSTANCE = "FALLBACK"
     return _WHISPER_MODEL_INSTANCE
 
 
@@ -132,18 +136,21 @@ class AudioProcessor:
 
         if whisper_model != "FALLBACK" and whisper_model is not None and audio_path.exists() and audio_path.stat().st_size > 1000:
             try:
-                # Transcribe with Whisper using an educational lecture prompt for better technical accuracy
-                result = whisper_model.transcribe(
-                    str(audio_path),
-                    fp16=False,
-                    language="en",
-                    initial_prompt=(
-                        "Educational computer science and engineering lecture explaining concepts, "
-                        "algorithms, merge sort, quick sort, time complexity, code, and diagrams."
-                    ),
-                    condition_on_previous_text=True,
-                    verbose=False,
-                )
+                # Whisper's internal KV-cache hooks mutate model state and are not thread-safe;
+                # serialize transcribe() calls so concurrent uploads do not corrupt each other.
+                with _WHISPER_LOCK:
+                    # Transcribe with Whisper using an educational lecture prompt for better technical accuracy
+                    result = whisper_model.transcribe(
+                        str(audio_path),
+                        fp16=False,
+                        language="en",
+                        initial_prompt=(
+                            "Educational computer science and engineering lecture explaining concepts, "
+                            "algorithms, merge sort, quick sort, binary search, time complexity, code, and diagrams."
+                        ),
+                        condition_on_previous_text=True,
+                        verbose=False,
+                    )
 
                 whisper_segments = result.get("segments", [])
                 logger.info(f"Whisper produced {len(whisper_segments)} raw transcription segments")
